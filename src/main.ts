@@ -16,13 +16,17 @@ export default class MyGoPlugin extends Plugin {
 			// Apply parameters
 			const site = params.site || 'left';
 			const style = params.style || 'classic';
+			const frame = params.frame || 'yes';
+			const note = params.note;
+			const size = params.size || 100; // Default to 100%
 
 			// Set container alignment
 			boardContainer.style.display = 'flex';
-			boardContainer.style.justifyContent = site === 'left' ? 'flex-start' : site === 'right' ? 'flex-end' : 'center';
+			boardContainer.style.flexDirection = 'column';
+			boardContainer.style.alignItems = site === 'left' ? 'flex-start' : site === 'right' ? 'flex-end' : 'center';
 
 			// Render the go board
-			this.renderGoBoard(boardContainer, moves, style);
+			this.renderGoBoard(boardContainer, moves, style, frame, note, size);
 		});
 	}
 
@@ -30,8 +34,8 @@ export default class MyGoPlugin extends Plugin {
 	}
 
 	// Parse standard go game record format with parameters
-	parseGoGameRecord(source: string): {params: {site?: string, style?: string}, moves: Array<{x: number, y: number, color: 'black' | 'white'}>} {
-		const params: {site?: string, style?: string} = {};
+	parseGoGameRecord(source: string): {params: {site?: string, style?: string, frame?: string, note?: string, size?: number}, moves: Array<{x: number, y: number, color: 'black' | 'white'}>} {
+		const params: {site?: string, style?: string, frame?: string, note?: string, size?: number} = {};
 		const moves: Array<{x: number, y: number, color: 'black' | 'white'}> = [];
 		const lines = source.trim().split('\n');
 
@@ -44,7 +48,7 @@ export default class MyGoPlugin extends Plugin {
 			}
 
 			// Check for parameters
-			const paramMatch = trimmedLine.match(/^\s*([a-z]+):([a-z]+)\s*$/i);
+			const paramMatch = trimmedLine.match(/^\s*([a-z]+):(.+)\s*$/i);
 			if (paramMatch && paramMatch[1] && paramMatch[2]) {
 				const [, key, value] = paramMatch;
 				const lowerKey = key.toLowerCase();
@@ -55,6 +59,15 @@ export default class MyGoPlugin extends Plugin {
 					params.site = lowerValue;
 				} else if (lowerKey === 'style' && ['classic', 'simple', 'modern', 'japanese', 'vintage', 'minimal'].includes(lowerValue)) {
 					params.style = lowerValue;
+				} else if (lowerKey === 'frame' && ['yes', 'no'].includes(lowerValue)) {
+					params.frame = lowerValue;
+				} else if (lowerKey === 'note') {
+					params.note = value;
+				} else if (lowerKey === 'size') {
+					const sizeValue = parseInt(value, 10);
+					if (sizeValue >= 40 && sizeValue <= 100) {
+						params.size = sizeValue;
+					}
 				}
 				continue;
 			}
@@ -82,11 +95,18 @@ export default class MyGoPlugin extends Plugin {
 	}
 
 	// Render the go board with moves
-	renderGoBoard(container: HTMLElement, moves: Array<{x: number, y: number, color: 'black' | 'white'}>, style: string) {
+	renderGoBoard(container: HTMLElement, moves: Array<{x: number, y: number, color: 'black' | 'white'}>, style: string, frame: string = 'yes', note?: string, size: number = 100) {
 		// Create board element with coordinates container
 		const boardWrapper = container.createEl('div', {
-			cls: `mygo-board-wrapper mygo-style-${style}`
+			cls: `mygo-board-wrapper mygo-style-${style} ${frame === 'no' ? 'mygo-hide-coords' : ''}`
 		});
+		
+		// Apply scaling
+		const scaleFactor = size / 100;
+		boardWrapper.style.transform = `scale(${scaleFactor})`;
+		boardWrapper.style.transformOrigin = '0 0';
+		boardWrapper.style.width = `${440 * scaleFactor}px`;
+		boardWrapper.style.height = `${440 * scaleFactor}px`;
 
 		// Create board element
 		const board = boardWrapper.createEl('div', {
@@ -94,7 +114,9 @@ export default class MyGoPlugin extends Plugin {
 		});
 
 		// Add coordinates
-		this.addCoordinates(boardWrapper);
+		if (frame !== 'no') {
+			this.addCoordinates(boardWrapper);
+		}
 
 		// Create grid lines (19x19 lines for 18x18 grid)
 		const gridSize = 18; // 18x18 grid
@@ -127,6 +149,14 @@ export default class MyGoPlugin extends Plugin {
 			stone.style.top = `${move.y * cellSize}px`; // Place on horizontal line
 			// Add move number
 			stone.textContent = (index + 1).toString();
+		}
+
+		// Add note if provided
+		if (note) {
+			const noteElement = container.createEl('div', {
+				cls: 'mygo-note'
+			});
+			noteElement.textContent = note;
 		}
 	}
 
@@ -178,6 +208,7 @@ export default class MyGoPlugin extends Plugin {
 				text: (lineCount - i).toString()
 			});
 			leftCoord.style.top = `${20 + (i * cellSize) - 8}px`;
+			leftCoord.style.left = `-16px`;
 		}
 	}
 

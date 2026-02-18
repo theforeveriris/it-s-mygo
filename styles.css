@@ -6,6 +6,29 @@
 	margin: 10px 0;
 }
 
+/* Hide coordinates and borders */
+.mygo-board-wrapper.mygo-hide-coords {
+	width: 400px;
+	height: 400px;
+}
+
+.mygo-board-wrapper.mygo-hide-coords .mygo-board {
+	top: 0;
+	left: 0;
+	border: none;
+}
+
+/* Note style */
+.mygo-note {
+	margin-top: 8px;
+	font-size: 14px;
+	color: #333333;
+	font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+	line-height: 1.4;
+	width: 400px;
+	text-align: center;
+}
+
 /* Board wrapper */
 .mygo-board-wrapper {
 	position: relative;
@@ -235,15 +258,17 @@
 }
 
 .mygo-coord-top {
-	top: 2px;
+	top: -4px;
 	text-align: center;
 	width: 16px;
+	font-size: 11px;
 }
 
 .mygo-coord-left {
-	left: 2px;
-	width: 16px;
-	text-align: center;
+	width: 20px;
+	text-align: right;
+	padding-right: 0;
+	font-size: 11px;
 }
 
 /* Stones */

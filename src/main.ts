@@ -1,99 +1,184 @@
-import {App, Editor, MarkdownView, Modal, Notice, Plugin} from 'obsidian';
-import {DEFAULT_SETTINGS, MyPluginSettings, SampleSettingTab} from "./settings";
+import {App, Plugin} from 'obsidian';
 
-// Remember to rename these classes and interfaces!
+export default class MyGoPlugin extends Plugin {
 
-export default class MyPlugin extends Plugin {
-	settings: MyPluginSettings;
+	onload() {
+		// Register markdown code block processor for 'mygo' language
+		this.registerMarkdownCodeBlockProcessor('mygo', (source, el, ctx) => {
+			// Create a container for the go board
+			const boardContainer = el.createEl('div', {
+				cls: 'mygo-board-container'
+			});
 
-	async onload() {
-		await this.loadSettings();
+			// Parse parameters and go game record
+			const {params, moves} = this.parseGoGameRecord(source);
 
-		// This creates an icon in the left ribbon.
-		this.addRibbonIcon('dice', 'Sample', (evt: MouseEvent) => {
-			// Called when the user clicks the icon.
-			new Notice('This is a notice!');
+			// Apply parameters
+			const site = params.site || 'left';
+			const style = params.style || 'classic';
+
+			// Set container alignment
+			boardContainer.style.display = 'flex';
+			boardContainer.style.justifyContent = site === 'left' ? 'flex-start' : site === 'right' ? 'flex-end' : 'center';
+
+			// Render the go board
+			this.renderGoBoard(boardContainer, moves, style);
 		});
-
-		// This adds a status bar item to the bottom of the app. Does not work on mobile apps.
-		const statusBarItemEl = this.addStatusBarItem();
-		statusBarItemEl.setText('Status bar text');
-
-		// This adds a simple command that can be triggered anywhere
-		this.addCommand({
-			id: 'open-modal-simple',
-			name: 'Open modal (simple)',
-			callback: () => {
-				new SampleModal(this.app).open();
-			}
-		});
-		// This adds an editor command that can perform some operation on the current editor instance
-		this.addCommand({
-			id: 'replace-selected',
-			name: 'Replace selected content',
-			editorCallback: (editor: Editor, view: MarkdownView) => {
-				editor.replaceSelection('Sample editor command');
-			}
-		});
-		// This adds a complex command that can check whether the current state of the app allows execution of the command
-		this.addCommand({
-			id: 'open-modal-complex',
-			name: 'Open modal (complex)',
-			checkCallback: (checking: boolean) => {
-				// Conditions to check
-				const markdownView = this.app.workspace.getActiveViewOfType(MarkdownView);
-				if (markdownView) {
-					// If checking is true, we're simply "checking" if the command can be run.
-					// If checking is false, then we want to actually perform the operation.
-					if (!checking) {
-						new SampleModal(this.app).open();
-					}
-
-					// This command will only show up in Command Palette when the check function returns true
-					return true;
-				}
-				return false;
-			}
-		});
-
-		// This adds a settings tab so the user can configure various aspects of the plugin
-		this.addSettingTab(new SampleSettingTab(this.app, this));
-
-		// If the plugin hooks up any global DOM events (on parts of the app that doesn't belong to this plugin)
-		// Using this function will automatically remove the event listener when this plugin is disabled.
-		this.registerDomEvent(document, 'click', (evt: MouseEvent) => {
-			new Notice("Click");
-		});
-
-		// When registering intervals, this function will automatically clear the interval when the plugin is disabled.
-		this.registerInterval(window.setInterval(() => console.log('setInterval'), 5 * 60 * 1000));
-
 	}
 
 	onunload() {
 	}
 
-	async loadSettings() {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData() as Partial<MyPluginSettings>);
+	// Parse standard go game record format with parameters
+	parseGoGameRecord(source: string): {params: {site?: string, style?: string}, moves: Array<{x: number, y: number, color: 'black' | 'white'}>} {
+		const params: {site?: string, style?: string} = {};
+		const moves: Array<{x: number, y: number, color: 'black' | 'white'}> = [];
+		const lines = source.trim().split('\n');
+
+		let currentColor: 'black' | 'white' = 'black';
+
+		for (const line of lines) {
+			const trimmedLine = line.trim();
+			if (trimmedLine === '' || trimmedLine.startsWith('#')) {
+				continue; // Skip empty lines and comments
+			}
+
+			// Check for parameters
+			const paramMatch = trimmedLine.match(/^\s*([a-z]+):([a-z]+)\s*$/i);
+			if (paramMatch && paramMatch[1] && paramMatch[2]) {
+				const [, key, value] = paramMatch;
+				const lowerKey = key.toLowerCase();
+				const lowerValue = value.toLowerCase();
+
+				// Validate and store parameters
+				if (lowerKey === 'site' && ['left', 'right', 'center'].includes(lowerValue)) {
+					params.site = lowerValue;
+				} else if (lowerKey === 'style' && ['classic', 'simple', 'modern', 'japanese', 'vintage', 'minimal'].includes(lowerValue)) {
+					params.style = lowerValue;
+				}
+				continue;
+			}
+
+			// Extract coordinate from line (e.g., "K16", "Q4", "D4")
+			const coordMatch = trimmedLine.match(/^\s*([A-S])(1[0-9]|[1-9])/i);
+			if (coordMatch) {
+				const [, col, row] = coordMatch;
+				if (col && row) {
+					// Calculate x coordinate (A=0, B=1, ..., S=18) - left to right
+					let x = col.toUpperCase().charCodeAt(0) - 'A'.charCodeAt(0);
+
+					// Calculate y coordinate (1=18 at bottom, 19=0 at top) - bottom to top
+					const y = 19 - parseInt(row, 10);
+
+					if (x >= 0 && x < 19 && y >= 0 && y < 19) {
+						moves.push({x, y, color: currentColor});
+						currentColor = currentColor === 'black' ? 'white' : 'black';
+					}
+				}
+			}
+		}
+
+		return {params, moves};
 	}
 
-	async saveSettings() {
-		await this.saveData(this.settings);
-	}
-}
+	// Render the go board with moves
+	renderGoBoard(container: HTMLElement, moves: Array<{x: number, y: number, color: 'black' | 'white'}>, style: string) {
+		// Create board element with coordinates container
+		const boardWrapper = container.createEl('div', {
+			cls: `mygo-board-wrapper mygo-style-${style}`
+		});
 
-class SampleModal extends Modal {
-	constructor(app: App) {
-		super(app);
+		// Create board element
+		const board = boardWrapper.createEl('div', {
+			cls: 'mygo-board'
+		});
+
+		// Add coordinates
+		this.addCoordinates(boardWrapper);
+
+		// Create grid lines (19x19 lines for 18x18 grid)
+		const gridSize = 18; // 18x18 grid
+		const lineCount = gridSize + 1; // 19 lines
+		const cellSize = 400 / gridSize; // 400px board divided by 18 cells
+		for (let i = 0; i < lineCount; i++) {
+			// Horizontal lines
+			const horizontalLine = board.createEl('div', {
+				cls: 'mygo-grid-line mygo-horizontal'
+			});
+			horizontalLine.style.top = `${i * cellSize}px`;
+
+			// Vertical lines
+			const verticalLine = board.createEl('div', {
+				cls: 'mygo-grid-line mygo-vertical'
+			});
+			verticalLine.style.left = `${i * cellSize}px`;
+		}
+
+		// Add star points
+		this.addStarPoints(board, cellSize);
+
+		// Place stones (on grid intersections)
+		for (const [index, move] of moves.entries()) {
+			const stone = board.createEl('div', {
+				cls: `mygo-stone mygo-${move.color}`
+			});
+			// Calculate position to place stone on grid intersection
+			stone.style.left = `${move.x * cellSize}px`; // Place on vertical line
+			stone.style.top = `${move.y * cellSize}px`; // Place on horizontal line
+			// Add move number
+			stone.textContent = (index + 1).toString();
+		}
 	}
 
-	onOpen() {
-		let {contentEl} = this;
-		contentEl.setText('Woah!');
+	// Add star points to the board
+	addStarPoints(board: HTMLElement, cellSize: number) {
+		// Star point positions for 18x18 grid (3,3), (3,9), (3,15), (9,3), (9,9), (9,15), (15,3), (15,9), (15,15)
+		const starPoints = [
+			{ x: 3, y: 3 }, { x: 3, y: 9 }, { x: 3, y: 15 },
+			{ x: 9, y: 3 }, { x: 9, y: 9 }, { x: 9, y: 15 },
+			{ x: 15, y: 3 }, { x: 15, y: 9 }, { x: 15, y: 15 }
+		];
+
+		for (const point of starPoints) {
+			const starPoint = board.createEl('div', {
+				cls: 'mygo-star-point'
+			});
+			starPoint.style.left = `${point.x * cellSize}px`;
+			starPoint.style.top = `${point.y * cellSize}px`;
+		}
 	}
 
-	onClose() {
-		const {contentEl} = this;
-		contentEl.empty();
+	// Add standard go coordinates
+	addCoordinates(wrapper: HTMLElement) {
+		// Create coordinate labels
+		const coordLabels = wrapper.createEl('div', {
+			cls: 'mygo-coordinates'
+		});
+
+		const gridSize = 18; // 18x18 grid
+		const lineCount = gridSize + 1; // 19 lines
+		const cellSize = 400 / gridSize; // 400px board divided by 18 cells
+
+		// Add horizontal coordinates (A-S) - only top
+		const letters = 'ABCDEFGHIJKLMNOPQRST'; // This has 19 letters, from A to T
+		for (let i = 0; i < lineCount; i++) {
+			// Top coordinates
+			const topCoord = coordLabels.createEl('div', {
+				cls: 'mygo-coord mygo-coord-top',
+				text: letters[i]
+			});
+			topCoord.style.left = `${20 + (i * cellSize) - 8}px`;
+		}
+
+		// Add vertical coordinates (1-19) - only left
+		for (let i = 0; i < lineCount; i++) {
+			// Left coordinates
+			const leftCoord = coordLabels.createEl('div', {
+				cls: 'mygo-coord mygo-coord-left',
+				text: (lineCount - i).toString()
+			});
+			leftCoord.style.top = `${20 + (i * cellSize) - 8}px`;
+		}
 	}
+
 }
